@@ -9,7 +9,6 @@ import Sobre from './pages/Sobre.jsx';
 import NaoEncontrado from './pages/NaoEncontrado.jsx';
 import useFavoritos from './hooks/useFavoritos.js';
 import restaurantes from './data/restaurantes.json';
-import Inexistente from './components/Inexistente';
 
 export default function App() {
   const favoritos = useFavoritos();
