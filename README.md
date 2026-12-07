@@ -89,3 +89,52 @@ Para gerar a versão de produção e visualizá-la localmente:
 npm run build
 npm run preview
 ```
+
+## Integração Contínua
+
+[![CI](https://github.com/MuriloGhizzi/Mesa-Aberta/actions/workflows/ci.yml/badge.svg)](https://github.com/MuriloGhizzi/Mesa-Aberta/actions/workflows/ci.yml)
+
+O projeto conta com um pipeline de Integração Contínua (CI) que valida automaticamente cada alteração enviada ao repositório. Assim, não é preciso lembrar de rodar a instalação e o build manualmente: se algum commit quebrar a compilação da SPA, o problema aparece logo após o push.
+
+```
+Desenvolvedor → Commit → Push → GitHub Actions → Pipeline
+                                                    │
+                     Checkout → npm ci → npm run build
+                                                    │
+                                     ├── sucesso ──► ✓
+                                     └── falha ────► ✕
+```
+
+### Ferramenta utilizada
+
+[GitHub Actions](https://docs.github.com/actions), o serviço de automação integrado ao próprio GitHub. O workflow está definido em [`.github/workflows/ci.yml`](.github/workflows/ci.yml) e roda em uma máquina virtual `ubuntu-latest` com Node.js 20.
+
+### Quando o pipeline é executado
+
+- **A cada `push`**, em qualquer branch;
+- **A cada pull request** aberto ou atualizado com destino à branch `main`;
+- **Manualmente**, pelo botão *Run workflow* na aba Actions (gatilho `workflow_dispatch`).
+
+Se um novo push chegar na mesma branch enquanto uma execução ainda está em andamento, a execução antiga é cancelada para economizar tempo.
+
+### Etapas do pipeline
+
+| # | Etapa | O que faz |
+|---|-------|-----------|
+| 1 | **Checkout do código** | Baixa o conteúdo do commit que disparou o pipeline (`actions/checkout`). |
+| 2 | **Configurar Node.js** | Instala o Node.js 20 e ativa o cache do npm (`actions/setup-node`). |
+| 3 | **Instalar dependências** | Executa `npm ci`, que instala exatamente as versões do `package-lock.json`. |
+| 4 | **Build** | Executa `npm run build` (Vite), gerando a versão de produção em `dist/`. |
+| 5 | **Publicar artefato** | Se o build passar, guarda a pasta `dist/` como artefato da execução por 7 dias. |
+
+Se qualquer etapa falhar (por exemplo, um erro de sintaxe em um componente ou um import para um arquivo inexistente), as etapas seguintes não são executadas e a execução inteira é marcada como falha (✕).
+
+### Como verificar uma execução
+
+1. Acesse a aba **[Actions](https://github.com/MuriloGhizzi/Mesa-Aberta/actions)** do repositório;
+2. Clique na execução desejada — cada uma mostra o commit e a branch que a disparou;
+3. Abra o job **Build da SPA** para ver o log de cada etapa;
+4. Um ✓ verde indica que o build passou; um ✕ vermelho indica falha, e o log da etapa com erro mostra a mensagem do problema (arquivo e linha);
+5. Nas execuções bem-sucedidas, o build gerado pode ser baixado na seção **Artifacts** (`dist`).
+
+O status também aparece ao lado de cada commit na página do repositório e no selo (badge) no topo desta seção.

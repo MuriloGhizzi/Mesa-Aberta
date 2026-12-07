@@ -1,0 +1,46 @@
+# Pipeline de Integração Contínua da Mesa Aberta
+# Valida automaticamente se a SPA (React + Vite) instala e compila
+# a cada alteração enviada ao repositório.
+
+name: CI
+
+on:
+  push:
+    branches: ["**"]        # qualquer push, em qualquer branch
+  pull_request:
+    branches: [main]        # PRs que pretendem entrar na main
+  workflow_dispatch:        # permite também disparar manualmente pela aba Actions
+
+# Se um novo push chegar na mesma branch, cancela a execução anterior
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build da SPA
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm          # reaproveita o cache do npm entre execuções
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Publicar artefato do build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
