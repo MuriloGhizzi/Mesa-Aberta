@@ -1,46 +1,127 @@
-# Pipeline de Integração Contínua da Mesa Aberta
-# Valida automaticamente se a SPA (React + Vite) instala e compila
-# a cada alteração enviada ao repositório.
+# Pipeline de CI/CD da Mesa Aberta
+# Fluxo: Commit/PR → Dependências → Qualidade → Testes → Segurança → Build → Deploy
 
-name: CI
+name: CI/CD
 
 on:
   push:
-    branches: ["**"]        # qualquer push, em qualquer branch
+    branches: [main]          # merge na main: valida e publica
   pull_request:
-    branches: [main]        # PRs que pretendem entrar na main
-  workflow_dispatch:        # permite também disparar manualmente pela aba Actions
+    branches: [main]          # PR para a main: valida, mas NÃO publica
+  workflow_dispatch:          # execução manual pela aba Actions
 
-# Se um novo push chegar na mesma branch, cancela a execução anterior
+# Permissão mínima por padrão; cada job pede só o que precisa a mais
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    name: Build da SPA
+  qualidade:
+    name: Qualidade e testes
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout do código
-        uses: actions/checkout@v4
-
-      - name: Configurar Node.js
-        uses: actions/setup-node@v4
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
-          node-version: 20
-          cache: npm          # reaproveita o cache do npm entre execuções
+          fetch-depth: 0              # histórico completo, usado pelo SonarQube
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci                   # versões exatas do package-lock.json
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Testes unitários (Vitest)
+        run: npm test
+
+      - name: Cobertura de testes
+        run: npm run coverage         # gera coverage/lcov.info e exige mínimo de 80%
+
+      - name: Análise estática (SonarQube Cloud + Quality Gate)
+        # PRs do Dependabot não recebem secrets, por isso pulam esta etapa
+        if: github.actor != 'dependabot[bot]'
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}   # vem do GitHub Secrets, nunca do código
+
+  seguranca:
+    name: Segurança
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read             # o Gitleaks lê os commits do PR
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0              # o Gitleaks varre todo o histórico
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Análise de dependências (npm audit)
+        run: npm audit --audit-level=high   # falha se houver vulnerabilidade alta ou crítica
+
+      - name: Secret scanning (Gitleaks)
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build:
+    name: Build e artefato
+    needs: [qualidade, seguranca]     # só roda se qualidade e segurança passarem
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
 
       - name: Instalar dependências
         run: npm ci
 
-      - name: Build
-        run: npm run build
+      - name: Build (Vite)
+        run: npm run build            # gera a pasta dist/
 
-      - name: Publicar artefato do build
-        if: success()
-        uses: actions/upload-artifact@v4
+      - name: Publicar artefato (dist/)
+        uses: actions/upload-pages-artifact@v5
         with:
-          name: dist
-          path: dist/
-          retention-days: 7
+          path: dist
+
+  deploy:
+    name: Deploy (GitHub Pages)
+    needs: build
+    # publica apenas quando o código entra na main (nunca em PR)
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar o artefato no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
+
+      - name: Verificar publicação
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 10 --retry-all-errors \
+            "${{ steps.deployment.outputs.page_url }}" | grep -q "Mesa Aberta"
+          echo "Aplicação publicada e respondendo: ${{ steps.deployment.outputs.page_url }}"

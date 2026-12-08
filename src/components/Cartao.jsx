@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import BotaoFavorito from './BotaoFavorito.jsx';
-
-export const precoTexto = (n) => '$'.repeat(n);
+import { precoTexto } from '../utils/formatacao.js';
 
 export default function Cartao({ restaurante: r, favoritos }) {
   return (
