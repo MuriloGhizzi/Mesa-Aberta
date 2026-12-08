@@ -9,7 +9,7 @@ const lista = [
 
 describe('normalizar', () => {
   it('remove acentos e converte para minúsculas', () => {
-    expect(normalizar('Café Açaí')).toBe('cafe acai');
+    expect(normalizar('Café Açaí')).toBe('cafe errado');
   });
 
   it('trata valores vazios', () => {
