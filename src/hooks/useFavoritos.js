@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { alternarFavorito } from '../utils/favoritos.js';
 
 const CHAVE = 'mesa-aberta:favoritos';
 
@@ -23,9 +24,7 @@ export default function useFavoritos() {
   }, [ids]);
 
   const alternar = useCallback((id) => {
-    setIds((atual) =>
-      atual.includes(id) ? atual.filter((x) => x !== id) : [...atual, id]
-    );
+    setIds((atual) => alternarFavorito(atual, id));
   }, []);
 
   const ehFavorito = useCallback((id) => ids.includes(id), [ids]);

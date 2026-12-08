@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import BotaoFavorito from '../components/BotaoFavorito.jsx';
 import AdSlot from '../components/AdSlot.jsx';
 import NaoEncontrado from './NaoEncontrado.jsx';
-import { precoTexto } from '../components/Cartao.jsx';
+import { precoTexto } from '../utils/formatacao.js';
 
 export default function Detalhe({ restaurantes, favoritos }) {
   const { id } = useParams();

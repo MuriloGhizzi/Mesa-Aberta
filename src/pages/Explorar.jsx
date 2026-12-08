@@ -2,9 +2,7 @@ import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Cartao from '../components/Cartao.jsx';
 import AdSlot from '../components/AdSlot.jsx';
-
-const normalizar = (s) =>
-  s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+import { filtrarRestaurantes, listarCategorias } from '../utils/busca.js';
 
 export default function Explorar({ restaurantes, favoritos }) {
   // Filtros ficam na URL: permite compartilhar e usar o botão "voltar".
@@ -14,10 +12,7 @@ export default function Explorar({ restaurantes, favoritos }) {
   const preco = params.get('preco') ?? '';
   const ordem = params.get('ordem') ?? 'nota';
 
-  const categorias = useMemo(
-    () => [...new Set(restaurantes.map((r) => r.categoria))].sort(),
-    [restaurantes]
-  );
+  const categorias = useMemo(() => listarCategorias(restaurantes), [restaurantes]);
 
   function atualizar(chave, valor) {
     const novo = new URLSearchParams(params);
@@ -26,23 +21,10 @@ export default function Explorar({ restaurantes, favoritos }) {
     setParams(novo, { replace: true });
   }
 
-  const resultado = useMemo(() => {
-    const termo = normalizar(q);
-    return restaurantes
-      .filter((r) => !categoria || r.categoria === categoria)
-      .filter((r) => !preco || r.preco === Number(preco))
-      .filter(
-        (r) =>
-          !termo ||
-          normalizar(`${r.nome} ${r.categoria} ${r.bairro} ${r.descricao}`).includes(termo)
-      )
-      .sort((a, b) => {
-        if (ordem === 'avaliacoes') return b.avaliacoes - a.avaliacoes;
-        if (ordem === 'preco') return a.preco - b.preco;
-        if (ordem === 'nome') return a.nome.localeCompare(b.nome, 'pt-BR');
-        return b.nota - a.nota;
-      });
-  }, [restaurantes, q, categoria, preco, ordem]);
+  const resultado = useMemo(
+    () => filtrarRestaurantes(restaurantes, { q, categoria, preco, ordem }),
+    [restaurantes, q, categoria, preco, ordem]
+  );
 
   return (
     <>

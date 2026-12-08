@@ -1,0 +1,13 @@
+# Dependabot: abre Pull Requests automáticos para atualizar dependências vulneráveis ou desatualizadas
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions   # também mantém as actions do pipeline atualizadas
+    directory: /
+    schedule:
+      interval: weekly

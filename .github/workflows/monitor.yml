@@ -1,0 +1,72 @@
+# Monitoramento da aplicação publicada (health check)
+# CI/CD verifica se uma NOVA versão pode ser entregue;
+# este workflow verifica se a versão JÁ PUBLICADA continua no ar.
+
+name: Monitoramento
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"    # a cada 30 minutos (horário UTC)
+  workflow_dispatch:           # execução manual, com URL opcional para testes
+    inputs:
+      url:
+        description: "URL a verificar (deixe em branco para usar a URL oficial)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: write                # para abrir uma Issue quando a aplicação cair
+
+env:
+  URL_OFICIAL: https://muriloghizzi.github.io/Mesa-Aberta/
+  CONTEUDO_ESPERADO: Mesa Aberta
+
+jobs:
+  health-check:
+    name: Health check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verificar disponibilidade da aplicação
+        id: check
+        env:
+          URL: ${{ inputs.url || env.URL_OFICIAL }}
+        run: |
+          echo "Verificando: $URL"
+          for tentativa in 1 2 3; do
+            RESULTADO=$(curl --silent --output pagina.html --write-out "%{http_code} %{time_total}" --max-time 15 "$URL" || true)
+            STATUS=${RESULTADO%% *}
+            TEMPO=${RESULTADO##* }
+            echo "Tentativa $tentativa: HTTP $STATUS em ${TEMPO}s"
+
+            if [ "$STATUS" = "200" ] && grep -q "$CONTEUDO_ESPERADO" pagina.html; then
+              echo "✅ Aplicação DISPONÍVEL (HTTP 200 e conteúdo \"$CONTEUDO_ESPERADO\" encontrado)"
+              echo "## ✅ Aplicação disponível" >> "$GITHUB_STEP_SUMMARY"
+              echo "URL: $URL — HTTP $STATUS — ${TEMPO}s — $(date -u '+%d/%m/%Y %H:%M UTC')" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$tentativa" -lt 3 ]; then sleep 20; fi
+          done
+
+          echo "❌ Aplicação INDISPONÍVEL após 3 tentativas (último status: HTTP $STATUS)"
+          echo "## ❌ Aplicação indisponível" >> "$GITHUB_STEP_SUMMARY"
+          echo "URL: $URL — último status HTTP $STATUS — $(date -u '+%d/%m/%Y %H:%M UTC')" >> "$GITHUB_STEP_SUMMARY"
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          exit 1
+
+      - name: Abrir Issue de indisponibilidade
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          URL: ${{ inputs.url || env.URL_OFICIAL }}
+          LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITULO="🚨 Aplicação indisponível"
+          ABERTA=$(gh issue list --state open --search "$TITULO in:title" --json number --jq '.[0].number')
+          CORPO="O monitoramento não conseguiu acessar **$URL** (HTTP ${{ steps.check.outputs.status }}) em $(date -u '+%d/%m/%Y %H:%M UTC'). Execução: $LINK"
+          if [ -n "$ABERTA" ]; then
+            gh issue comment "$ABERTA" --body "$CORPO"     # evita abrir Issues repetidas
+          else
+            gh issue create --title "$TITULO" --body "$CORPO"
+          fi
