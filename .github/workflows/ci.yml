@@ -49,7 +49,7 @@ jobs:
       - name: Análise estática (SonarQube Cloud + Quality Gate)
         # PRs do Dependabot não recebem secrets, por isso pulam esta etapa
         if: github.actor != 'dependabot[bot]'
-        uses: SonarSource/sonarqube-scan-action@v8
+        uses: SonarSource/sonarqube-scan-action@v9
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}   # vem do GitHub Secrets, nunca do código
 
